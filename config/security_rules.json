@@ -1,0 +1,127 @@
+{
+  "vulnerability_patterns": {
+    "hardcoded_credentials": {
+      "severity": "critical",
+      "patterns": [
+        {
+          "name": "API Key in code",
+          "regex": "(api[_-]?key|apikey|api[_-]?secret)\\s*[=:]\\s*['\"]([a-zA-Z0-9_-]{20,})['\"]",
+          "description": "Hardcoded API key detected"
+        },
+        {
+          "name": "Password in code",
+          "regex": "(password|passwd|pwd)\\s*[=:]\\s*['\"]([^'\"]+)['\"]",
+          "description": "Hardcoded password detected"
+        },
+        {
+          "name": "AWS Credentials",
+          "regex": "(aws_access_key_id|aws_secret_access_key)\\s*[=:]\\s*['\"]([A-Z0-9]{20,})['\"]",
+          "description": "Hardcoded AWS credentials detected"
+        },
+        {
+          "name": "Database Connection String",
+          "regex": "(mongodb|mysql|postgresql|redis)://[^\\s'\"]+:[^\\s'\"]+@",
+          "description": "Database credentials in connection string"
+        },
+        {
+          "name": "Private Key",
+          "regex": "-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----",
+          "description": "Private key exposed in code"
+        }
+      ],
+      "remediation": "Store credentials in environment variables or secure secret management systems"
+    },
+    "sql_injection": {
+      "severity": "critical",
+      "patterns": [
+        {
+          "name": "String concatenation in SQL",
+          "regex": "(execute|query|raw)\\s*\\([^)]*[+%]|f['\"].*SELECT.*FROM",
+          "description": "SQL query uses string concatenation"
+        },
+        {
+          "name": "Format string in SQL",
+          "regex": "\\.format\\([^)]*\\).*(?:SELECT|INSERT|UPDATE|DELETE)",
+          "description": "SQL query uses string formatting"
+        }
+      ],
+      "remediation": "Use parameterized queries or ORM methods"
+    },
+    "command_injection": {
+      "severity": "critical",
+      "patterns": [
+        {
+          "name": "OS command execution with user input",
+          "regex": "(os\\.system|subprocess\\.call|subprocess\\.run|exec|eval)\\s*\\([^)]*\\+",
+          "description": "Command execution with string concatenation"
+        },
+        {
+          "name": "Shell=True with user input",
+          "regex": "subprocess\\.(call|run|Popen)\\([^)]*shell\\s*=\\s*True",
+          "description": "Shell command execution enabled"
+        }
+      ],
+      "remediation": "Use subprocess with array arguments and shell=False"
+    },
+    "path_traversal": {
+      "severity": "high",
+      "patterns": [
+        {
+          "name": "Unsanitized file path",
+          "regex": "open\\s*\\([^)]*\\+|os\\.path\\.join\\([^)]*\\+",
+          "description": "File path constructed with user input"
+        }
+      ],
+      "remediation": "Validate and sanitize file paths, use os.path.basename"
+    },
+    "xss_vulnerabilities": {
+      "severity": "high",
+      "patterns": [
+        {
+          "name": "Unescaped HTML output",
+          "regex": "\\.innerHTML\\s*=|document\\.write\\(|\\$\\([^)]*\\)\\.html\\(",
+          "description": "Potential XSS vulnerability in HTML rendering"
+        }
+      ],
+      "remediation": "Use safe HTML rendering methods and sanitize user input"
+    },
+    "insecure_crypto": {
+      "severity": "medium",
+      "patterns": [
+        {
+          "name": "Weak hash algorithm",
+          "regex": "hashlib\\.(md5|sha1)\\(|crypto\\.createHash\\(['\"]md5|sha1['\"]\\)",
+          "description": "Weak cryptographic hash algorithm used"
+        },
+        {
+          "name": "ECB mode",
+          "regex": "AES\\.MODE_ECB|cipher.*ECB",
+          "description": "Insecure ECB cipher mode"
+        }
+      ],
+      "remediation": "Use SHA256 or stronger, and secure cipher modes like GCM"
+    }
+  },
+  "secure_alternatives": {
+    "python": {
+      "credentials": "Use os.environ.get('VARIABLE_NAME') or python-dotenv",
+      "sql": "Use parameterized queries with ? placeholders or ORM",
+      "command": "Use subprocess with list arguments and shell=False",
+      "path": "Use os.path.basename() and validate against whitelist",
+      "crypto": "Use hashlib.sha256() and secrets module"
+    },
+    "javascript": {
+      "credentials": "Use process.env.VARIABLE_NAME",
+      "sql": "Use prepared statements or ORM methods",
+      "command": "Use child_process.spawn with array arguments",
+      "xss": "Use textContent instead of innerHTML, or sanitize with DOMPurify",
+      "crypto": "Use crypto.subtle API with SHA-256 or stronger"
+    },
+    "java": {
+      "credentials": "Use System.getenv() or configuration management",
+      "sql": "Use PreparedStatement with ? placeholders",
+      "command": "Use ProcessBuilder with array arguments",
+      "crypto": "Use SHA-256 from MessageDigest"
+    }
+  }
+}

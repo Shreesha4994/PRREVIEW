@@ -1,0 +1,231 @@
+name: PR Security Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches:
+      - main
+      - develop
+
+jobs:
+  security-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Get changed Python, JavaScript, and Java files
+        id: changed-files
+        uses: tj-actions/changed-files@v40
+        with:
+          files: |
+            **/*.py
+            **/*.js
+            **/*.jsx
+            **/*.ts
+            **/*.tsx
+            **/*.java
+      
+      - name: Set up Python
+        if: steps.changed-files.outputs.any_changed == 'true'
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      
+      - name: Install dependencies
+        if: steps.changed-files.outputs.any_changed == 'true'
+        run: |
+          pip install requests jq
+      
+      - name: Scan files for security vulnerabilities
+        if: steps.changed-files.outputs.any_changed == 'true'
+        id: scan
+        env:
+          PR_REVIEWER_URL: ${{ secrets.PR_REVIEWER_URL || 'http://localhost:8000' }}
+          PR_REVIEWER_API_KEY: ${{ secrets.PR_REVIEWER_API_KEY }}
+        run: |
+          python3 << 'PYTHON_SCRIPT'
+          import os
+          import json
+          import requests
+          import sys
+          
+          API_URL = os.environ.get('PR_REVIEWER_URL', 'http://localhost:8000')
+          API_KEY = os.environ.get('PR_REVIEWER_API_KEY', 'demo-key')
+          CHANGED_FILES = "${{ steps.changed-files.outputs.all_changed_files }}"
+          
+          files = CHANGED_FILES.split()
+          total_vulnerabilities = 0
+          scan_results = []
+          
+          print(f"🔍 Scanning {len(files)} file(s) for security vulnerabilities...")
+          print(f"API URL: {API_URL}")
+          
+          for filepath in files:
+              try:
+                  # Determine language
+                  if filepath.endswith('.py'):
+                      language = 'python'
+                  elif filepath.endswith(('.js', '.jsx', '.ts', '.tsx')):
+                      language = 'javascript'
+                  elif filepath.endswith('.java'):
+                      language = 'java'
+                  else:
+                      continue
+                  
+                  # Read file content
+                  with open(filepath, 'r', encoding='utf-8') as f:
+                      code = f.read()
+                  
+                  if not code.strip():
+                      continue
+                  
+                  print(f"\n📄 Scanning: {filepath}")
+                  
+                  # Call PR Security Reviewer API
+                  response = requests.post(
+                      f"{API_URL}/api/v1/analyze-only",
+                      headers={
+                          "Content-Type": "application/json",
+                          "X-API-Key": API_KEY
+                      },
+                      json={
+                          "code": code,
+                          "language": language,
+                          "filename": filepath
+                      },
+                      timeout=30
+                  )
+                  
+                  if response.status_code == 200:
+                      result = response.json()
+                      vuln_count = result.get('vulnerabilities_found', 0)
+                      
+                      if vuln_count > 0:
+                          print(f"⚠️  Found {vuln_count} vulnerability(ies)")
+                          total_vulnerabilities += vuln_count
+                          
+                          scan_results.append({
+                              'file': filepath,
+                              'vulnerabilities': result.get('vulnerabilities', [])
+                          })
+                          
+                          # Print vulnerabilities
+                          for vuln in result.get('vulnerabilities', []):
+                              print(f"   - [{vuln['severity'].upper()}] {vuln['type']} at line {vuln['line_number']}")
+                              print(f"     {vuln['description']}")
+                      else:
+                          print(f"✅ No vulnerabilities found")
+                  else:
+                      print(f"⚠️  API returned status {response.status_code}: {response.text}")
+              
+              except Exception as e:
+                  print(f"❌ Error scanning {filepath}: {str(e)}")
+          
+          # Save results
+          with open('scan_results.json', 'w') as f:
+              json.dump({
+                  'total_vulnerabilities': total_vulnerabilities,
+                  'files_scanned': len(files),
+                  'results': scan_results
+              }, f, indent=2)
+          
+          print(f"\n{'='*60}")
+          print(f"📊 Scan Summary:")
+          print(f"   Files scanned: {len(files)}")
+          print(f"   Total vulnerabilities: {total_vulnerabilities}")
+          print(f"{'='*60}")
+          
+          # Exit with error if vulnerabilities found
+          if total_vulnerabilities > 0:
+              sys.exit(1)
+          
+          PYTHON_SCRIPT
+      
+      - name: Upload scan results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: security-scan-results
+          path: scan_results.json
+      
+      - name: Comment PR with results
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            
+            let scanResults;
+            try {
+              scanResults = JSON.parse(fs.readFileSync('scan_results.json', 'utf8'));
+            } catch (e) {
+              console.log('No scan results found');
+              return;
+            }
+            
+            const { total_vulnerabilities, files_scanned, results } = scanResults;
+            
+            let comment = `## 🔒 PR Security Review Results\n\n`;
+            
+            if (total_vulnerabilities === 0) {
+              comment += `✅ **No security vulnerabilities detected!**\n\n`;
+              comment += `Scanned ${files_scanned} file(s).\n`;
+            } else {
+              comment += `⚠️ **Found ${total_vulnerabilities} security vulnerability(ies)**\n\n`;
+              comment += `Scanned ${files_scanned} file(s).\n\n`;
+              comment += `### 📋 Details:\n\n`;
+              
+              for (const result of results) {
+                comment += `#### 📄 \`${result.file}\`\n\n`;
+                
+                for (const vuln of result.vulnerabilities) {
+                  const severityEmoji = vuln.severity === 'critical' ? '🔴' : 
+                                       vuln.severity === 'high' ? '🟠' : 
+                                       vuln.severity === 'medium' ? '🟡' : '🔵';
+                  
+                  comment += `${severityEmoji} **${vuln.type}** (Line ${vuln.line_number})\n`;
+                  comment += `- **Severity:** ${vuln.severity.toUpperCase()}\n`;
+                  comment += `- **Description:** ${vuln.description}\n`;
+                  comment += `- **CWE ID:** ${vuln.cwe_id}\n`;
+                  if (vuln.remediation) {
+                    comment += `- **Fix:** ${vuln.remediation}\n`;
+                  }
+                  comment += `\n`;
+                }
+              }
+              
+              comment += `\n---\n`;
+              comment += `💡 **Recommendation:** Please review and fix these vulnerabilities before merging.\n`;
+            }
+            
+            comment += `\n*Powered by PR Security Reviewer*`;
+            
+            // Post comment
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+      
+      - name: Set status check
+        if: always()
+        run: |
+          if [ -f scan_results.json ]; then
+            VULNS=$(jq -r '.total_vulnerabilities' scan_results.json)
+            if [ "$VULNS" -gt 0 ]; then
+              echo "❌ Security scan failed: $VULNS vulnerability(ies) found"
+              exit 1
+            else
+              echo "✅ Security scan passed: No vulnerabilities found"
+            fi
+          fi

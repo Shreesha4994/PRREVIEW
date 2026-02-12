@@ -1,0 +1,19 @@
+---
+applications:
+- name: pr-security-reviewer
+  memory: 1G
+  instances: 1
+  buildpacks:
+    - python_buildpack
+  command: gunicorn --bind 0.0.0.0:$PORT --workers 2 --timeout 120 app:app
+  env:
+    GOOGLE_CLOUD_PROJECT: ai-connect-sap26bk-356
+    GCP_REGION: us-central1
+    VERTEX_AI_MODEL: gemini-pro
+    VERTEX_AI_LOCATION: us-central1
+    API_KEY: hackathon-demo-key-2024
+    ALLOWED_ORIGINS: "*"
+    FLASK_ENV: production
+  services: []
+  routes:
+    - route: pr-security-reviewer.cfapps.eu11.hana.ondemand.com

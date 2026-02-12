@@ -1,0 +1,33 @@
+# Google ADK and AI dependencies
+google-cloud-aiplatform>=1.38.0
+vertexai>=1.38.0
+
+# Agent Development Kit
+# Note: Using google-generativeai for Gemini access
+google-generativeai>=0.3.0
+
+# FastAPI and API dependencies
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+
+# Flask for SAP BTP deployment
+flask>=3.0.0
+flask-cors>=4.0.0
+gunicorn>=21.2.0
+
+# Code analysis
+ast-comments>=1.1.2
+libcst>=1.1.0
+radon>=6.0.1
+
+# Security and utilities
+python-dotenv>=1.0.0
+python-multipart>=0.0.6
+aiofiles>=23.2.1
+
+# Testing
+pytest>=7.4.3
+pytest-asyncio>=0.21.1
+httpx>=0.25.2

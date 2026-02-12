@@ -1,0 +1,27 @@
+# Ignore these files during Cloud Foundry deployment
+venv/
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.local
+service-account-key.json
+logs/
+*.log
+.git/
+.github/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+test_*.py
+demo.py
+Dockerfile
+.dockerignore
+deploy.sh
+run_production.sh
+main_production.py
+README.md
+QUICKSTART.md
+PRODUCTION_README.md
+GITHUB_INTEGRATION.md
